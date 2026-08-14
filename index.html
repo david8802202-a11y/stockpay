@@ -1,357 +1,409 @@
-import { useState, useMemo } from "react";
-
-const brokers = [
-  { name: "富邦（新戶）", stockRate: 0.0006, etfRate: 0.0006, minFee: 0, etfMinFee: 0, etfFixed: null, color: "#2563eb", note: "2026/12/31 前新戶限定" },
-  { name: "群益", stockRate: 0.0008, etfRate: 0.0008, minFee: 0, etfMinFee: 0, etfFixed: null, color: "#7c3aed", note: "營業員申請；部分 ETF 可能 0.2%" },
-  { name: "國泰", stockRate: 0.0008, etfRate: null, minFee: 0, etfMinFee: 0, etfFixed: 3, color: "#0891b2", note: "ETF 固定 $3/筆" },
-  { name: "永豐金", stockRate: 0.0008, etfRate: 0.0008, minFee: 0, etfMinFee: 0, etfFixed: null, color: "#059669", note: "月 5 萬美元內適用" },
-  { name: "元大", stockRate: 0.001, etfRate: 0.001, minFee: 1, etfMinFee: 1, etfFixed: null, color: "#d97706", note: "低消 $1" },
-  { name: "凱基", stockRate: 0.001, etfRate: 0.001, minFee: 0, etfMinFee: 0, etfFixed: null, color: "#dc2626", note: "" },
-  { name: "口袋（新戶）", stockRate: 0.0008, etfRate: 0.0008, minFee: 0, etfMinFee: 0, etfFixed: null, color: "#db2777", note: "舊戶 0.12%，低消 $3" },
-  { name: "兆豐（費率制）", stockRate: 0.004, etfRate: 0.004, minFee: 0, etfMinFee: 0, etfFixed: null, color: "#f59e0b", note: "可選費率制 0.4% 或每股制" },
-  { name: "玉山", stockRate: 0.004, etfRate: 0.004, minFee: 0, etfMinFee: 0, etfFixed: null, color: "#64748b", note: "" },
-  { name: "元富", stockRate: 0.005, etfRate: 0.005, minFee: 35, etfMinFee: 35, etfFixed: null, color: "#78716c", note: "" },
-  { name: "台新", stockRate: 0.005, etfRate: 0.005, minFee: 35, etfMinFee: 35, etfFixed: null, color: "#475569", note: "精選標的 $1/筆" },
-  { name: "中國信託", stockRate: 0.005, etfRate: 0.005, minFee: 35, etfMinFee: 35, etfFixed: null, color: "#57534e", note: "" },
-];
-
-const megaPerShare = 0.1;
-
-const quickPicks = {
-  stock: [
-    { label: "AAPL", p: 230 },
-    { label: "NVDA", p: 135 },
-    { label: "TSLA", p: 280 },
-    { label: "AVGO", p: 230 },
-    { label: "MSFT", p: 470 },
-    { label: "AMZN", p: 205 },
-    { label: "GOOGL", p: 190 },
-    { label: "META", p: 620 },
-    { label: "BRK.B", p: 500 },
-    { label: "SOFI", p: 18 },
-    { label: "PLTR", p: 130 },
-    { label: "AMD", p: 155 },
-  ],
-  etf: [
-    { label: "VTI", p: 305 },
-    { label: "VOO", p: 560 },
-    { label: "QQQ", p: 530 },
-    { label: "VT", p: 120 },
-    { label: "VXUS", p: 62 },
-    { label: "VWO", p: 47 },
-    { label: "BND", p: 71 },
-    { label: "SCHD", p: 28 },
-    { label: "VGT", p: 620 },
-    { label: "ARKK", p: 65 },
-    { label: "SPY", p: 570 },
-    { label: "IWM", p: 225 },
-  ],
-};
-
-function calcFee(broker, price, shares, isETF) {
-  if (isETF && broker.etfFixed !== null) return broker.etfFixed;
-  const rate = isETF ? (broker.etfRate ?? broker.stockRate) : broker.stockRate;
-  const min = isETF ? broker.etfMinFee : broker.minFee;
-  return Math.max(price * shares * rate, min);
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>美股複委託手續費比較器｜兆豐每股制 vs 各家費率制</title>
+<meta name="description" content="2026 年台灣券商美股複委託手續費即時比較，兆豐每股 GO vs 百分比制，支援個股與 ETF 切換試算。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--sub:#94a3b8;
+  --dim:#64748b;--accent:#38bdf8;--accent-dark:#0ea5e9;--green:#4ade80;--red:#f87171;
+  --yellow:#fbbf24;--teal:#0891b2;
 }
+body{font-family:'Inter','Noto Sans TC',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
+.header{background:linear-gradient(135deg,var(--card),var(--bg));border-bottom:1px solid var(--card);padding:24px 24px 16px}
+.header h1{font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#f8fafc}
+.header p{margin-top:6px;font-size:13px;color:var(--sub)}
+.main{padding:20px 24px 48px;max-width:720px;margin:0 auto}
 
-function getRate(broker, isETF) {
-  if (isETF && broker.etfFixed !== null) return null;
-  return isETF ? (broker.etfRate ?? broker.stockRate) : broker.stockRate;
-}
+/* Toggle */
+.toggle-wrap{display:flex;background:var(--card);border-radius:10px;padding:3px;margin-bottom:16px}
+.toggle-btn{flex:1;padding:10px 0;border-radius:8px;border:none;font-size:14px;font-weight:700;cursor:pointer;transition:all .2s;background:transparent;color:var(--dim)}
+.toggle-btn.active{background:var(--accent);color:var(--bg)}
 
-export default function App() {
-  const [price, setPrice] = useState(300);
-  const [shares, setShares] = useState(1);
-  const [isETF, setIsETF] = useState(false);
-  const [showAll, setShowAll] = useState(false);
+/* Notice */
+.notice{background:#164e63;border:1px solid #0e7490;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#a5f3fc;line-height:1.6;display:none}
+.notice.show{display:block}
+.notice strong{font-weight:700}
 
-  const megaFee = shares * megaPerShare;
-  const totalAmount = price * shares;
+/* Inputs */
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.inputs label{font-size:12px;color:var(--sub);font-weight:500;display:block;margin-bottom:6px}
+.inputs input[type=number]{width:100%;padding:10px 12px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:#f1f5f9;font-size:16px;font-weight:600;outline:none}
+.inputs input[type=number]:focus{border-color:var(--accent)}
 
-  const results = useMemo(() => {
-    return brokers.map((b) => {
-      const fee = calcFee(b, price, shares, isETF);
-      const rate = getRate(b, isETF);
-      const be = rate ? megaPerShare / rate : null;
-      const diff = fee - megaFee;
-      const megaWins = megaFee < fee - 0.004;
-      const isFixed = isETF && b.etfFixed !== null;
-      return { ...b, fee, effectiveRate: rate, breakeven: be, diff, megaWins, isFixed };
-    });
-  }, [price, shares, isETF, megaFee]);
+/* Slider */
+.slider-wrap{margin-bottom:20px}
+.slider-wrap input[type=range]{width:100%;accent-color:var(--accent)}
+.slider-labels{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:2px}
 
-  const mainNames = ["群益", "國泰", "永豐金", "元大", "凱基", "富邦（新戶）"];
-  const mainBrokers = results.filter((r) => mainNames.includes(r.name));
-  const displayList = showAll ? results : mainBrokers;
-  const maxFee = Math.max(...displayList.map((r) => r.fee), megaFee) || 1;
-  const megaWinCount = results.filter((r) => r.megaWins).length;
+/* Summary */
+.summary{background:var(--card);border-radius:12px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.summary .label{font-size:11px;color:var(--dim);margin-bottom:4px}
+.summary .value{font-size:16px;font-weight:700;color:#f8fafc}
+.summary .value.accent{color:var(--accent)}
 
-  const iStyle = {
-    width: "100%", padding: "10px 12px", background: "#1e293b", border: "1px solid #334155",
-    borderRadius: "8px", color: "#f1f5f9", fontSize: "16px", fontWeight: 600, outline: "none", boxSizing: "border-box",
-  };
+/* Filter */
+.filter{margin-bottom:14px;display:flex;gap:8px}
+.filter-btn{padding:6px 14px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;background:var(--card);color:var(--sub);transition:all .15s}
+.filter-btn.active{background:var(--accent);color:var(--bg)}
 
-  return (
-    <div style={{ fontFamily: "'Inter','Noto Sans TC',system-ui,sans-serif", background: "#0f172a", color: "#e2e8f0", minHeight: "100vh" }}>
-      {/* Header */}
-      <div style={{ background: "linear-gradient(135deg,#1e293b,#0f172a)", borderBottom: "1px solid #1e293b", padding: "24px 24px 16px" }}>
-        <h1 style={{ margin: 0, fontSize: "20px", fontWeight: 700, letterSpacing: "-0.02em", color: "#f8fafc" }}>
-          美股複委託手續費比較器
-        </h1>
-        <p style={{ margin: "6px 0 0", fontSize: "13px", color: "#94a3b8", lineHeight: 1.5 }}>
-          兆豐「每股 GO」$0.10/股 vs 各家費率制｜支援個股 & ETF 切換
-        </p>
+/* Chart */
+.chart{background:var(--card);border-radius:12px;padding:16px;margin-bottom:16px}
+.chart-row{margin-bottom:12px}
+.chart-row.mega{margin-bottom:14px}
+.chart-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.chart-name{font-size:13px;font-weight:600}
+.chart-name.mega{font-weight:700;color:var(--accent)}
+.chart-fee{font-size:13px;font-weight:700}
+.chart-tag{font-size:10px;margin-left:6px;opacity:.8}
+.bar-track{height:18px;background:var(--bg);border-radius:4px;overflow:hidden}
+.bar-track.mega{height:22px}
+.bar-fill{height:100%;border-radius:4px;transition:width .3s ease}
+.bar-fill.mega{background:linear-gradient(90deg,var(--accent-dark),var(--accent))}
+.chart-detail{font-size:10px;color:var(--dim);margin-top:2px}
+.chart-divider{border-top:1px dashed var(--border);margin:12px 0}
+
+/* Table */
+.table-section{background:var(--card);border-radius:12px;padding:16px;margin-bottom:16px}
+.table-section h3{font-size:14px;font-weight:700;color:#f8fafc;margin-bottom:10px}
+.table-section p{font-size:12px;color:var(--sub);line-height:1.6;margin-bottom:12px}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead tr{border-bottom:1px solid var(--border)}
+th{text-align:left;padding:8px 6px;color:var(--sub);font-weight:600}
+th.r{text-align:right}
+th.c{text-align:center}
+td{padding:7px 6px;color:var(--text)}
+td.r{text-align:right}
+td.c{text-align:center}
+tbody tr{border-bottom:1px solid #1a2332}
+.be-val{font-weight:700;color:var(--accent)}
+.win{color:var(--green);font-weight:700}
+.lose{color:var(--red)}
+.tie{color:var(--yellow)}
+
+/* 國泰 vs 兆豐 */
+.vs-card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:16px;display:none}
+.vs-card.show{display:block}
+.vs-card h3{font-size:14px;font-weight:700;color:#f8fafc;margin-bottom:10px}
+.vs-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vs-box{background:var(--bg);border-radius:8px;padding:14px;text-align:center}
+.vs-box .lbl{font-size:11px;color:var(--dim);margin-bottom:6px}
+.vs-box .num{font-size:22px;font-weight:700}
+.vs-box .sub{font-size:11px;color:var(--dim);margin-top:4px}
+.vs-result{margin-top:12px;padding:10px 14px;border-radius:8px;font-size:13px;font-weight:600;text-align:center}
+
+/* Quick picks */
+.picks{background:var(--card);border-radius:12px;padding:16px}
+.picks h3{font-size:14px;font-weight:700;color:#f8fafc;margin-bottom:12px}
+.picks-grid{display:flex;flex-wrap:wrap;gap:8px}
+.pick-btn{padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--sub);font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
+.pick-btn:hover{border-color:var(--accent);color:var(--accent)}
+.pick-btn.active{border-color:var(--accent);background:rgba(56,189,248,.13);color:var(--accent)}
+
+.footer{margin-top:20px;font-size:11px;color:#475569;line-height:1.6;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>美股複委託手續費比較器</h1>
+  <p>兆豐「每股 GO」$0.10/股 vs 各家費率制｜支援個股 &amp; ETF 切換</p>
+</div>
+
+<div class="main">
+  <!-- Toggle -->
+  <div class="toggle-wrap">
+    <button class="toggle-btn active" onclick="setMode(false)">個股</button>
+    <button class="toggle-btn" onclick="setMode(true)">ETF</button>
+  </div>
+
+  <!-- Notice -->
+  <div class="notice" id="etfNotice">
+    <strong>注意：</strong>國泰 ETF 為固定 $3/筆（不按比例），小額時成本佔比高，大額反而划算。群益部分 ETF（VOO、VT、QQQ 等）費率可能為 0.2%，建議向營業員確認。
+  </div>
+
+  <!-- Inputs -->
+  <div class="inputs">
+    <div>
+      <label id="priceLabel">每股價格（USD）</label>
+      <input type="number" id="priceInput" value="200" min="1" oninput="onPriceInput(this.value)">
+    </div>
+    <div>
+      <label id="sharesLabel">買進股數</label>
+      <input type="number" id="sharesInput" value="1" min="1" oninput="onSharesInput(this.value)">
+    </div>
+  </div>
+
+  <!-- Slider -->
+  <div class="slider-wrap">
+    <input type="range" id="priceSlider" min="5" max="1000" value="200" oninput="onSlider(this.value)">
+    <div class="slider-labels"><span>$5</span><span>$500</span><span>$1,000</span></div>
+  </div>
+
+  <!-- Summary -->
+  <div class="summary">
+    <div><div class="label">成交金額</div><div class="value" id="totalAmt">$200</div></div>
+    <div><div class="label">兆豐手續費</div><div class="value accent" id="megaFeeDisp">$0.10</div></div>
+    <div><div class="label">兆豐勝出</div><div class="value" id="megaWinDisp">0/12 家</div></div>
+  </div>
+
+  <!-- Filter -->
+  <div class="filter">
+    <button class="filter-btn active" onclick="setFilter(false)">主要券商</button>
+    <button class="filter-btn" id="allBtn" onclick="setFilter(true)">全部 12 家</button>
+  </div>
+
+  <!-- Chart -->
+  <div class="chart" id="chartArea"></div>
+
+  <!-- Breakeven table -->
+  <div class="table-section">
+    <h3 id="tableTitle">兆豐損益兩平一覽 — 個股</h3>
+    <p id="tableDesc">股價高於兩平價，兆豐每股 $0.10 比對方百分比制便宜。</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>券商</th>
+            <th class="r">計費</th>
+            <th class="r">兩平價</th>
+            <th class="c" id="thCurrent">目前</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 國泰 vs 兆豐 -->
+  <div class="vs-card" id="vsCard">
+    <h3>國泰 ETF 固定 $3 vs 兆豐每股制</h3>
+    <div class="vs-grid">
+      <div class="vs-box">
+        <div class="lbl">國泰 ETF</div>
+        <div class="num" style="color:var(--teal)">$3.00</div>
+        <div class="sub" id="cathayEff"></div>
       </div>
-
-      <div style={{ padding: "20px 24px 40px" }}>
-        {/* Stock / ETF toggle */}
-        <div style={{ display: "flex", background: "#1e293b", borderRadius: "10px", padding: "3px", marginBottom: "16px" }}>
-          {[{ v: false, l: "個股" }, { v: true, l: "ETF" }].map(({ v, l }) => (
-            <button key={l} onClick={() => { setIsETF(v); setPrice(v ? 305 : 200); setShares(1); }}
-              style={{
-                flex: 1, padding: "10px 0", borderRadius: "8px", border: "none", fontSize: "14px", fontWeight: 700,
-                cursor: "pointer", transition: "all 0.2s",
-                background: isETF === v ? "#38bdf8" : "transparent", color: isETF === v ? "#0f172a" : "#64748b",
-              }}>{l}</button>
-          ))}
-        </div>
-
-        {/* ETF notice */}
-        {isETF && (
-          <div style={{
-            background: "#164e63", border: "1px solid #0e7490", borderRadius: "8px",
-            padding: "10px 14px", marginBottom: "16px", fontSize: "12px", color: "#a5f3fc", lineHeight: 1.6,
-          }}>
-            <strong>注意：</strong>國泰 ETF 為固定 $3/筆（不按比例），小額時成本佔比高，大額反而划算。群益部分 ETF（VOO、VT、QQQ 等）費率可能為 0.2%，建議向營業員確認。
-          </div>
-        )}
-
-        {/* Inputs */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
-          <div>
-            <label style={{ fontSize: "12px", color: "#94a3b8", fontWeight: 500, display: "block", marginBottom: "6px" }}>
-              每{isETF ? "單位" : "股"}價格（USD）
-            </label>
-            <input type="number" value={price} min={1} onChange={(e) => setPrice(Math.max(1, +e.target.value))} style={iStyle} />
-          </div>
-          <div>
-            <label style={{ fontSize: "12px", color: "#94a3b8", fontWeight: 500, display: "block", marginBottom: "6px" }}>
-              買進{isETF ? "單位" : "股"}數
-            </label>
-            <input type="number" value={shares} min={1} onChange={(e) => setShares(Math.max(1, +e.target.value))} style={iStyle} />
-          </div>
-        </div>
-
-        {/* Slider */}
-        <div style={{ marginBottom: "20px" }}>
-          <input type="range" min={5} max={1000} value={price} onChange={(e) => setPrice(+e.target.value)}
-            style={{ width: "100%", accentColor: "#38bdf8" }} />
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
-            <span>$5</span><span>$500</span><span>$1,000</span>
-          </div>
-        </div>
-
-        {/* Summary */}
-        <div style={{
-          background: "#1e293b", borderRadius: "12px", padding: "16px", marginBottom: "16px",
-          display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px",
-        }}>
-          <div>
-            <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "4px" }}>成交金額</div>
-            <div style={{ fontSize: "16px", fontWeight: 700, color: "#f8fafc" }}>${totalAmount.toLocaleString()}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "4px" }}>兆豐手續費</div>
-            <div style={{ fontSize: "16px", fontWeight: 700, color: "#38bdf8" }}>${megaFee.toFixed(2)}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "4px" }}>兆豐勝出</div>
-            <div style={{ fontSize: "16px", fontWeight: 700, color: megaWinCount > 0 ? "#4ade80" : "#f87171" }}>
-              {megaWinCount}/{results.length} 家
-            </div>
-          </div>
-        </div>
-
-        {/* Filter */}
-        <div style={{ marginBottom: "14px", display: "flex", gap: "8px" }}>
-          {[{ v: false, l: "主要券商" }, { v: true, l: `全部 ${results.length} 家` }].map(({ v, l }) => (
-            <button key={l} onClick={() => setShowAll(v)}
-              style={{
-                padding: "6px 14px", borderRadius: "6px", border: "none", fontSize: "12px", fontWeight: 600, cursor: "pointer",
-                background: showAll === v ? "#38bdf8" : "#1e293b", color: showAll === v ? "#0f172a" : "#94a3b8",
-              }}>{l}</button>
-          ))}
-        </div>
-
-        {/* Bar chart */}
-        <div style={{ background: "#1e293b", borderRadius: "12px", padding: "16px", marginBottom: "16px" }}>
-          {/* Mega row */}
-          <div style={{ marginBottom: "14px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "5px" }}>
-              <span style={{ fontSize: "13px", fontWeight: 700, color: "#38bdf8" }}>兆豐（每股制）</span>
-              <span style={{ fontSize: "13px", fontWeight: 700, color: "#38bdf8" }}>${megaFee.toFixed(2)}</span>
-            </div>
-            <div style={{ height: "22px", background: "#0f172a", borderRadius: "4px", overflow: "hidden" }}>
-              <div style={{
-                height: "100%", width: `${Math.max((megaFee / maxFee) * 100, 2)}%`,
-                background: "linear-gradient(90deg,#0ea5e9,#38bdf8)", borderRadius: "4px", transition: "width 0.3s",
-              }} />
-            </div>
-            <div style={{ fontSize: "10px", color: "#64748b", marginTop: "3px" }}>
-              {shares} {isETF ? "單位" : "股"} × $0.10 = ${megaFee.toFixed(2)}
-              （等效 {totalAmount > 0 ? ((megaFee / totalAmount) * 100).toFixed(3) : 0}%）
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px dashed #334155", margin: "12px 0" }} />
-
-          {displayList.map((r) => (
-            <div key={r.name} style={{ marginBottom: "12px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
-                <span style={{ fontSize: "13px", fontWeight: 600, color: r.megaWins ? "#4ade80" : "#f87171" }}>
-                  {r.name}
-                  <span style={{ fontSize: "10px", marginLeft: "6px", opacity: 0.8, color: r.megaWins ? "#4ade80" : "#f87171" }}>
-                    {r.megaWins ? "兆豐較省" : Math.abs(r.diff) < 0.005 ? "持平" : "此家較省"}
-                  </span>
-                </span>
-                <span style={{ fontSize: "13px", fontWeight: 700, color: r.megaWins ? "#e2e8f0" : "#f87171" }}>
-                  ${r.fee.toFixed(2)}
-                </span>
-              </div>
-              <div style={{ height: "18px", background: "#0f172a", borderRadius: "4px", overflow: "hidden" }}>
-                <div style={{
-                  height: "100%", width: `${Math.max((r.fee / maxFee) * 100, 2)}%`,
-                  background: `linear-gradient(90deg,${r.color}88,${r.color}cc)`, borderRadius: "4px", transition: "width 0.3s",
-                }} />
-              </div>
-              <div style={{ fontSize: "10px", color: "#64748b", marginTop: "2px" }}>
-                {r.isFixed
-                  ? `固定 $${r.etfFixed}/筆（等效 ${totalAmount > 0 ? ((r.fee / totalAmount) * 100).toFixed(3) : 0}%）`
-                  : `費率 ${(r.effectiveRate * 100).toFixed(2)}%${(isETF ? r.etfMinFee : r.minFee) > 0 ? `（低消 $${isETF ? r.etfMinFee : r.minFee}）` : ""}`
-                }
-                {r.breakeven !== null && !r.isFixed ? ` · 兩平 $${r.breakeven.toFixed(0)}/股` : ""}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Breakeven table */}
-        <div style={{ background: "#1e293b", borderRadius: "12px", padding: "16px", marginBottom: "16px" }}>
-          <h3 style={{ margin: "0 0 10px", fontSize: "14px", fontWeight: 700, color: "#f8fafc" }}>
-            兆豐損益兩平一覽 — {isETF ? "ETF" : "個股"}
-          </h3>
-          <p style={{ margin: "0 0 12px", fontSize: "12px", color: "#94a3b8", lineHeight: 1.6 }}>
-            {isETF
-              ? "價格高於兩平價，兆豐每股 $0.10 比對方便宜。國泰 ETF 為固定 $3，由股數決定勝負。"
-              : "股價高於兩平價，兆豐每股 $0.10 比對方百分比制便宜。"}
-          </p>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
-              <thead>
-                <tr style={{ borderBottom: "1px solid #334155" }}>
-                  <th style={{ textAlign: "left", padding: "8px 6px", color: "#94a3b8", fontWeight: 600 }}>券商</th>
-                  <th style={{ textAlign: "right", padding: "8px 6px", color: "#94a3b8", fontWeight: 600 }}>計費</th>
-                  <th style={{ textAlign: "right", padding: "8px 6px", color: "#94a3b8", fontWeight: 600 }}>兩平價</th>
-                  <th style={{ textAlign: "center", padding: "8px 6px", color: "#94a3b8", fontWeight: 600 }}>目前</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...results]
-                  .sort((a, b) => {
-                    if (a.breakeven === null && b.breakeven === null) return 0;
-                    if (a.breakeven === null) return 1;
-                    if (b.breakeven === null) return -1;
-                    return a.breakeven - b.breakeven;
-                  })
-                  .map((r) => (
-                    <tr key={r.name} style={{ borderBottom: "1px solid #1a2332" }}>
-                      <td style={{ padding: "7px 6px", color: "#e2e8f0" }}>{r.name}</td>
-                      <td style={{ padding: "7px 6px", color: "#cbd5e1", textAlign: "right" }}>
-                        {r.isFixed ? `$${r.etfFixed}/筆` : `${(r.effectiveRate * 100).toFixed(2)}%`}
-                      </td>
-                      <td style={{ padding: "7px 6px", textAlign: "right", fontWeight: 700, color: "#38bdf8" }}>
-                        {r.isFixed
-                          ? <span style={{ fontSize: "11px", color: "#94a3b8" }}>≤{Math.floor(r.etfFixed / megaPerShare)} 股兆豐省</span>
-                          : r.breakeven !== null ? `$${r.breakeven.toFixed(0)}` : "—"
-                        }
-                      </td>
-                      <td style={{ padding: "7px 6px", textAlign: "center" }}>
-                        {r.megaWins
-                          ? <span style={{ color: "#4ade80", fontWeight: 700 }}>✓ 兆豐省</span>
-                          : Math.abs(r.diff) < 0.005
-                          ? <span style={{ color: "#fbbf24" }}>＝</span>
-                          : <span style={{ color: "#f87171" }}>✗</span>
-                        }
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* 國泰 vs 兆豐 ETF card */}
-        {isETF && (
-          <div style={{ background: "#1e293b", borderRadius: "12px", padding: "16px", marginBottom: "16px" }}>
-            <h3 style={{ margin: "0 0 10px", fontSize: "14px", fontWeight: 700, color: "#f8fafc" }}>
-              國泰 ETF 固定 $3 vs 兆豐每股制
-            </h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-              <div style={{ background: "#0f172a", borderRadius: "8px", padding: "14px", textAlign: "center" }}>
-                <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "6px" }}>國泰 ETF</div>
-                <div style={{ fontSize: "22px", fontWeight: 700, color: "#0891b2" }}>$3.00</div>
-                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>
-                  等效 {totalAmount > 0 ? ((3 / totalAmount) * 100).toFixed(3) : 0}%
-                </div>
-              </div>
-              <div style={{ background: "#0f172a", borderRadius: "8px", padding: "14px", textAlign: "center" }}>
-                <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "6px" }}>兆豐每股制</div>
-                <div style={{ fontSize: "22px", fontWeight: 700, color: "#38bdf8" }}>${megaFee.toFixed(2)}</div>
-                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>
-                  等效 {totalAmount > 0 ? ((megaFee / totalAmount) * 100).toFixed(3) : 0}%
-                </div>
-              </div>
-            </div>
-            <div style={{
-              marginTop: "12px", padding: "10px 14px", borderRadius: "8px", fontSize: "13px", fontWeight: 600, textAlign: "center",
-              background: megaFee < 3 - 0.004 ? "#064e3b" : megaFee > 3 + 0.004 ? "#7f1d1d" : "#78350f",
-              color: megaFee < 3 - 0.004 ? "#6ee7b7" : megaFee > 3 + 0.004 ? "#fca5a5" : "#fde68a",
-            }}>
-              {megaFee < 3 - 0.004
-                ? `兆豐省 $${(3 - megaFee).toFixed(2)}｜買 ≤${Math.floor(3 / megaPerShare)} 股兆豐划算`
-                : megaFee > 3 + 0.004
-                ? `國泰省 $${(megaFee - 3).toFixed(2)}｜買 >${Math.floor(3 / megaPerShare)} 股國泰划算`
-                : "兩家持平"
-              }
-            </div>
-          </div>
-        )}
-
-        {/* Quick picks */}
-        <div style={{ background: "#1e293b", borderRadius: "12px", padding: "16px" }}>
-          <h3 style={{ margin: "0 0 12px", fontSize: "14px", fontWeight: 700, color: "#f8fafc" }}>
-            快速試算 — {isETF ? "熱門 ETF" : "熱門個股"}
-          </h3>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-            {(isETF ? quickPicks.etf : quickPicks.stock).map((s) => (
-              <button key={s.label} onClick={() => { setPrice(s.p); setShares(1); }}
-                style={{
-                  padding: "6px 12px", borderRadius: "6px",
-                  border: price === s.p ? "1px solid #38bdf8" : "1px solid #334155",
-                  background: price === s.p ? "#38bdf822" : "transparent",
-                  color: price === s.p ? "#38bdf8" : "#94a3b8",
-                  fontSize: "12px", fontWeight: 600, cursor: "pointer", transition: "all 0.15s",
-                }}>{s.label} ${s.p}</button>
-            ))}
-          </div>
-        </div>
-
-        <p style={{ marginTop: "20px", fontSize: "11px", color: "#475569", lineHeight: 1.6, textAlign: "center" }}>
-          資料來源：各券商 2026 年公告費率，部分優惠有截止期限，下單前請再確認。
-          <br />本工具僅供參考，不構成投資建議。
-        </p>
+      <div class="vs-box">
+        <div class="lbl">兆豐每股制</div>
+        <div class="num" style="color:var(--accent)" id="megaVsNum"></div>
+        <div class="sub" id="megaVsEff"></div>
       </div>
     </div>
-  );
+    <div class="vs-result" id="vsResult"></div>
+  </div>
+
+  <!-- Quick picks -->
+  <div class="picks">
+    <h3 id="picksTitle">快速試算 — 熱門個股</h3>
+    <div class="picks-grid" id="picksGrid"></div>
+  </div>
+
+  <p class="footer">
+    資料來源：各券商 2026 年公告費率，部分優惠有截止期限，下單前請再確認。<br>本工具僅供參考，不構成投資建議。
+  </p>
+</div>
+
+<script>
+const brokers=[
+  {name:"富邦（新戶）",stockRate:.0006,etfRate:.0006,minFee:0,etfMinFee:0,etfFixed:null,color:"#2563eb"},
+  {name:"群益",stockRate:.0008,etfRate:.0008,minFee:0,etfMinFee:0,etfFixed:null,color:"#7c3aed"},
+  {name:"國泰",stockRate:.0008,etfRate:null,minFee:0,etfMinFee:0,etfFixed:3,color:"#0891b2"},
+  {name:"永豐金",stockRate:.0008,etfRate:.0008,minFee:0,etfMinFee:0,etfFixed:null,color:"#059669"},
+  {name:"元大",stockRate:.001,etfRate:.001,minFee:1,etfMinFee:1,etfFixed:null,color:"#d97706"},
+  {name:"凱基",stockRate:.001,etfRate:.001,minFee:0,etfMinFee:0,etfFixed:null,color:"#dc2626"},
+  {name:"口袋（新戶）",stockRate:.0008,etfRate:.0008,minFee:0,etfMinFee:0,etfFixed:null,color:"#db2777"},
+  {name:"兆豐（費率制）",stockRate:.004,etfRate:.004,minFee:0,etfMinFee:0,etfFixed:null,color:"#f59e0b"},
+  {name:"玉山",stockRate:.004,etfRate:.004,minFee:0,etfMinFee:0,etfFixed:null,color:"#64748b"},
+  {name:"元富",stockRate:.005,etfRate:.005,minFee:35,etfMinFee:35,etfFixed:null,color:"#78716c"},
+  {name:"台新",stockRate:.005,etfRate:.005,minFee:35,etfMinFee:35,etfFixed:null,color:"#475569"},
+  {name:"中國信託",stockRate:.005,etfRate:.005,minFee:35,etfMinFee:35,etfFixed:null,color:"#57534e"},
+];
+const MEGA=0.1;
+const mainNames=["群益","國泰","永豐金","元大","凱基","富邦（新戶）"];
+const stockPicks=[
+  {l:"AAPL",p:230},{l:"NVDA",p:135},{l:"TSLA",p:280},{l:"AVGO",p:230},
+  {l:"MSFT",p:470},{l:"AMZN",p:205},{l:"GOOGL",p:190},{l:"META",p:620},
+  {l:"BRK.B",p:500},{l:"SOFI",p:18},{l:"PLTR",p:130},{l:"AMD",p:155}
+];
+const etfPicks=[
+  {l:"VTI",p:305},{l:"VOO",p:560},{l:"QQQ",p:530},{l:"VT",p:120},
+  {l:"VXUS",p:62},{l:"VWO",p:47},{l:"BND",p:71},{l:"SCHD",p:28},
+  {l:"VGT",p:620},{l:"ARKK",p:65},{l:"SPY",p:570},{l:"IWM",p:225}
+];
+
+let price=200,shares=1,isETF=false,showAll=false;
+
+function fee(b,pr,sh,etf){
+  if(etf&&b.etfFixed!==null)return b.etfFixed;
+  const r=etf?(b.etfRate??b.stockRate):b.stockRate;
+  const m=etf?b.etfMinFee:b.minFee;
+  return Math.max(pr*sh*r,m);
 }
+function rate(b,etf){
+  if(etf&&b.etfFixed!==null)return null;
+  return etf?(b.etfRate??b.stockRate):b.stockRate;
+}
+function be(r){return r?MEGA/r:null;}
+
+function setMode(etf){
+  isETF=etf;
+  price=etf?305:200;shares=1;
+  document.getElementById('priceInput').value=price;
+  document.getElementById('sharesInput').value=shares;
+  document.getElementById('priceSlider').value=price;
+  const btns=document.querySelectorAll('.toggle-btn');
+  btns[0].classList.toggle('active',!etf);
+  btns[1].classList.toggle('active',etf);
+  document.getElementById('priceLabel').textContent=etf?'每單位價格（USD）':'每股價格（USD）';
+  document.getElementById('sharesLabel').textContent=etf?'買進單位數':'買進股數';
+  render();
+}
+function setFilter(all){
+  showAll=all;
+  document.querySelectorAll('.filter-btn').forEach((b,i)=>b.classList.toggle('active',i===(all?1:0)));
+  render();
+}
+function onPriceInput(v){price=Math.max(1,+v||1);document.getElementById('priceSlider').value=price;render();}
+function onSharesInput(v){shares=Math.max(1,+v||1);render();}
+function onSlider(v){price=+v;document.getElementById('priceInput').value=price;render();}
+function pick(p){price=p;shares=1;document.getElementById('priceInput').value=p;document.getElementById('sharesInput').value=1;document.getElementById('priceSlider').value=p;render();}
+
+function render(){
+  const megaFee=shares*MEGA;
+  const total=price*shares;
+  const results=brokers.map(b=>{
+    const f=fee(b,price,shares,isETF);
+    const r=rate(b,isETF);
+    const bk=be(r);
+    const d=f-megaFee;
+    const w=megaFee<f-0.004;
+    const fx=isETF&&b.etfFixed!==null;
+    return{...b,fee:f,effectiveRate:r,breakeven:bk,diff:d,megaWins:w,isFixed:fx};
+  });
+  const megaWinCount=results.filter(r=>r.megaWins).length;
+  const list=showAll?results:results.filter(r=>mainNames.includes(r.name));
+  const maxFee=Math.max(...list.map(r=>r.fee),megaFee)||1;
+
+  // Summary
+  document.getElementById('totalAmt').textContent='$'+total.toLocaleString();
+  document.getElementById('megaFeeDisp').textContent='$'+megaFee.toFixed(2);
+  const wd=document.getElementById('megaWinDisp');
+  wd.textContent=megaWinCount+'/'+results.length+' 家';
+  wd.style.color=megaWinCount>0?'var(--green)':'var(--red)';
+
+  // Notice
+  document.getElementById('etfNotice').classList.toggle('show',isETF);
+
+  // Chart
+  const unit=isETF?'單位':'股';
+  let html='';
+  // Mega row
+  const megaPct=Math.max((megaFee/maxFee)*100,2);
+  const megaEff=total>0?((megaFee/total)*100).toFixed(3):'0';
+  html+=`<div class="chart-row mega">
+    <div class="chart-header"><span class="chart-name mega">兆豐（每股制）</span><span class="chart-fee" style="color:var(--accent)">$${megaFee.toFixed(2)}</span></div>
+    <div class="bar-track mega"><div class="bar-fill mega" style="width:${megaPct}%"></div></div>
+    <div class="chart-detail">${shares} ${unit} × $0.10 = $${megaFee.toFixed(2)}（等效費率 ${megaEff}%）</div>
+  </div><div class="chart-divider"></div>`;
+
+  list.forEach(r=>{
+    const pct=Math.max((r.fee/maxFee)*100,2);
+    const clr=r.megaWins?'var(--green)':'var(--red)';
+    const tag=r.megaWins?'兆豐較省':(Math.abs(r.diff)<0.005?'持平':'此家較省');
+    const feeClr=r.megaWins?'var(--text)':'var(--red)';
+    let detail='';
+    if(r.isFixed){
+      const eff=total>0?((r.fee/total)*100).toFixed(3):'0';
+      detail=`固定 $${r.etfFixed}/筆（等效 ${eff}%）`;
+    }else{
+      detail=`費率 ${(r.effectiveRate*100).toFixed(2)}%`;
+      const mf=isETF?r.etfMinFee:r.minFee;
+      if(mf>0)detail+=`（低消 $${mf}）`;
+      if(r.breakeven!==null)detail+=` · 兩平 $${r.breakeven.toFixed(0)}/${unit}`;
+    }
+    html+=`<div class="chart-row">
+      <div class="chart-header">
+        <span class="chart-name" style="color:${clr}">${r.name}<span class="chart-tag" style="color:${clr}">${tag}</span></span>
+        <span class="chart-fee" style="color:${feeClr}">$${r.fee.toFixed(2)}</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:linear-gradient(90deg,${r.color}88,${r.color}cc)"></div></div>
+      <div class="chart-detail">${detail}</div>
+    </div>`;
+  });
+  document.getElementById('chartArea').innerHTML=html;
+
+  // Table
+  document.getElementById('tableTitle').textContent='兆豐損益兩平一覽 — '+(isETF?'ETF':'個股');
+  document.getElementById('tableDesc').textContent=isETF
+    ?'價格高於兩平價，兆豐每股 $0.10 比對方便宜。國泰 ETF 為固定 $3，由股數決定勝負。'
+    :'股價高於兩平價，兆豐每股 $0.10 比對方百分比制便宜。';
+  document.getElementById('thCurrent').textContent='$'+price+' 時';
+
+  const sorted=[...results].sort((a,b)=>{
+    if(a.breakeven===null&&b.breakeven===null)return 0;
+    if(a.breakeven===null)return 1;
+    if(b.breakeven===null)return-1;
+    return a.breakeven-b.breakeven;
+  });
+  let tbody='';
+  sorted.forEach(r=>{
+    const rateStr=r.isFixed?`$${r.etfFixed}/筆`:`${(r.effectiveRate*100).toFixed(2)}%`;
+    let beStr='—';
+    if(r.isFixed){
+      beStr=`<span style="font-size:11px;color:var(--sub)">≤${Math.floor(r.etfFixed/MEGA)} 股兆豐省</span>`;
+    }else if(r.breakeven!==null){
+      beStr=`<span class="be-val">$${r.breakeven.toFixed(0)}</span>`;
+    }
+    let status='';
+    if(r.megaWins)status='<span class="win">✓ 兆豐省</span>';
+    else if(Math.abs(r.diff)<0.005)status='<span class="tie">＝</span>';
+    else status='<span class="lose">✗</span>';
+    tbody+=`<tr><td>${r.name}</td><td class="r" style="color:#cbd5e1">${rateStr}</td><td class="r">${beStr}</td><td class="c">${status}</td></tr>`;
+  });
+  document.getElementById('tableBody').innerHTML=tbody;
+
+  // VS card
+  const vsCard=document.getElementById('vsCard');
+  vsCard.classList.toggle('show',isETF);
+  if(isETF){
+    const cEff=total>0?((3/total)*100).toFixed(3):'0';
+    const mEff=total>0?((megaFee/total)*100).toFixed(3):'0';
+    document.getElementById('cathayEff').textContent='等效 '+cEff+'%';
+    document.getElementById('megaVsNum').textContent='$'+megaFee.toFixed(2);
+    document.getElementById('megaVsEff').textContent='等效 '+mEff+'%';
+    const vr=document.getElementById('vsResult');
+    if(megaFee<3-0.004){
+      vr.style.background='#064e3b';vr.style.color='#6ee7b7';
+      vr.textContent=`兆豐省 $${(3-megaFee).toFixed(2)}｜買 ≤${Math.floor(3/MEGA)} 股兆豐划算`;
+    }else if(megaFee>3+0.004){
+      vr.style.background='#7f1d1d';vr.style.color='#fca5a5';
+      vr.textContent=`國泰省 $${(megaFee-3).toFixed(2)}｜買 >${Math.floor(3/MEGA)} 股國泰划算`;
+    }else{
+      vr.style.background='#78350f';vr.style.color='#fde68a';
+      vr.textContent='兩家持平';
+    }
+  }
+
+  // Quick picks
+  document.getElementById('picksTitle').textContent='快速試算 — '+(isETF?'熱門 ETF':'熱門個股');
+  const picks=isETF?etfPicks:stockPicks;
+  let ph='';
+  picks.forEach(s=>{
+    const active=price===s.p?'active':'';
+    ph+=`<button class="pick-btn ${active}" onclick="pick(${s.p})">${s.l} $${s.p}</button>`;
+  });
+  document.getElementById('picksGrid').innerHTML=ph;
+}
+
+// Init
+render();
+</script>
+</body>
+</html>
